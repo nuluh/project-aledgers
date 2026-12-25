@@ -5,6 +5,9 @@
 //! The current registry is in memory: IDs are local to one registry instance
 //! and must not be used as persistent financial record identifiers yet.
 //!
+//! Snapshots can be written to a file as a learning step, but cannot yet be
+//! loaded or used as durable storage.
+//!
 //! # Examples
 //!
 //! ```
@@ -15,6 +18,8 @@
 //! assert_eq!(alice, users.get_or_create("https://accounts.google.com", "12345"));
 //! assert_ne!(alice, users.get_or_create("https://accounts.google.com", "67890"));
 //! ```
+
+use std::{fs::File, io::Write, path::Path};
 
 /// An internal user identifier, distinct from other domain identifier types.
 ///
@@ -84,6 +89,33 @@ impl Users {
         });
         id
     }
+
+    /// Writes a text snapshot of the registered users to `path`.
+    ///
+    /// Each line contains the ID, issuer, and subject, separated by tabs.
+    /// Creates the file or truncates it if it already exists. Tabs and
+    /// newlines in identity strings are not escaped. This experimental format
+    /// is write-only and does not provide durable or atomic persistence.
+    /// Treat the exported identity data as private.
+    ///
+    /// # Panics
+    ///
+    /// Panics if the file cannot be created or a write fails. A failed write
+    /// may leave an incomplete file.
+    pub fn write_snapshot(&self, path: &Path) {
+        let mut file = File::create(path).unwrap();
+
+        for user in &self.users {
+            writeln!(
+                file,
+                "{}\t{}\t{}",
+                user.id.as_u64(),
+                user.issuer,
+                user.subject
+            )
+            .unwrap();
+        }
+    }
 }
 
 impl Default for Users {
@@ -96,6 +128,30 @@ impl Default for Users {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn snapshot_contains_registered_users() {
+        let mut users = Users::new();
+        users.get_or_create("google", "123");
+        users.get_or_create("google", "456");
+        let path = std::env::temp_dir().join(format!(
+            "aledgers-users-snapshot-{}.tsv",
+            std::process::id()
+        ));
+
+        users.write_snapshot(&path);
+
+        let contents = std::fs::read_to_string(&path).unwrap();
+        std::fs::remove_file(&path).unwrap();
+        assert_eq!(contents, "1\tgoogle\t123\n2\tgoogle\t456\n");
+    }
+
+    #[test]
+    #[should_panic(expected = "called `Result::unwrap()`")]
+    fn snapshot_panics_when_path_is_a_directory() {
+        let users = Users::new();
+        users.write_snapshot(&std::env::temp_dir());
+    }
 
     #[test]
     fn same_identity_returns_same_user() {
