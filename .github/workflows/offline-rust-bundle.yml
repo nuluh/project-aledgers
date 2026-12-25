@@ -1,0 +1,90 @@
+name: Offline Rust development bundle
+
+on:
+  push:
+    branches: [ci/offline-rust-bundle]
+    paths: ['.github/workflows/offline-rust-bundle.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  bundle:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Prepare toolchain and vendor dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/aledge-export"
+          bundle="$RUNNER_TEMP/aledge-vendor"
+          rustup_bin="$(command -v rustup)"
+          export RUSTUP_HOME="$RUNNER_TEMP/aledge-rustup"
+          export CARGO_HOME="$RUNNER_TEMP/aledge-cargo"
+          mkdir -p "$out" "$bundle" "$RUSTUP_HOME" "$CARGO_HOME"
+          rustup toolchain install stable --profile minimal --component rustfmt --component clippy
+          toolchain="$(rustup run stable rustc --print sysroot)"
+          export PATH="$toolchain/bin:$PATH"
+          cargo generate-lockfile
+          cargo vendor --locked --versioned-dirs "$bundle/vendor" > "$bundle/vendor-config.toml"
+          cp Cargo.lock "$bundle/"
+          {
+            printf 'source_commit='
+            git rev-parse HEAD
+            printf 'lockfile_'
+            sha256sum Cargo.lock
+            rustc -vV
+            cargo --version
+            uname -m
+            ldd --version | head -n 1
+          } > "$bundle/metadata.txt"
+
+          # Prove the vendored sources work without the online Cargo cache.
+          mkdir -p "$RUNNER_TEMP/aledge-offline-cargo"
+          CARGO_HOME="$RUNNER_TEMP/aledge-offline-cargo" \
+            CARGO_TARGET_DIR="$RUNNER_TEMP/aledge-offline-target" \
+            cargo --config "source.crates-io.replace-with='vendored-sources'" \
+            --config "source.vendored-sources.directory='$bundle/vendor'" \
+            test --offline --locked --all-targets
+
+          # Preserve a real cloneable Git history, not a source-only zip.
+          git bundle create "$out/project-aledgers.bundle" refs/heads/main
+          git bundle verify "$out/project-aledgers.bundle"
+          tar -C "$toolchain" -czf "$out/rust-toolchain.tar.gz" .
+          cp -L "$rustup_bin" "$out/rustup"
+          tar -C "$bundle" -czf "$out/cargo-vendor.tar.gz" .
+          cp "$bundle/metadata.txt" "$out/"
+          cd "$out"
+          sha256sum rust-toolchain.tar.gz rustup cargo-vendor.tar.gz project-aledgers.bundle metadata.txt > SHA256SUMS
+
+      - name: Upload portable Rust toolchain
+        uses: actions/upload-artifact@v4
+        with:
+          name: rust-linux-x86_64-toolchain
+          path: |
+            ${{ runner.temp }}/aledge-export/rust-toolchain.tar.gz
+            ${{ runner.temp }}/aledge-export/rustup
+          compression-level: 0
+          retention-days: 30
+          if-no-files-found: error
+
+      - name: Upload offline project dependencies and Git history
+        uses: actions/upload-artifact@v4
+        with:
+          name: aledge-offline-dependencies
+          path: |
+            ${{ runner.temp }}/aledge-export/cargo-vendor.tar.gz
+            ${{ runner.temp }}/aledge-export/project-aledgers.bundle
+            ${{ runner.temp }}/aledge-export/metadata.txt
+            ${{ runner.temp }}/aledge-export/SHA256SUMS
+          compression-level: 0
+          retention-days: 30
+          if-no-files-found: error
