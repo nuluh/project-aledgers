@@ -1,8 +1,8 @@
-# Aledgers
+# aledge.rs
 
 Yet another budget manager — headless, frontend-ready, and built in Rust.
 
-Aledgers is a framework-agnostic personal finance and budgeting backend with HTTP REST and Model Context Protocol (MCP) as first-class interfaces. Build your own web, mobile, or desktop frontend using any framework, integrate it into existing applications, or manage your finances directly through AI assistants, scripts, and automations.
+aledge.rs (A Ledgers) is a framework-agnostic personal finance and budgeting backend with HTTP REST and Model Context Protocol (MCP) as first-class interfaces. Build your own web, mobile, or desktop frontend using any framework, integrate it into existing applications, or manage your finances directly through AI assistants, scripts, and automations.
 
 Headless does not mean frontend-unfriendly. The goal is to provide a complete backend that is ready to power a frontend without prescribing how that frontend is built.
 
