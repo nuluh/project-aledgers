@@ -19,7 +19,11 @@
 //! assert_ne!(alice, users.get_or_create("https://accounts.google.com", "67890"));
 //! ```
 
-use std::{fs::File, io::Write, path::Path};
+use std::{
+    fs::File,
+    io::{self, Write},
+    path::Path,
+};
 
 /// An internal user identifier, distinct from other domain identifier types.
 ///
@@ -98,12 +102,12 @@ impl Users {
     /// is write-only and does not provide durable or atomic persistence.
     /// Treat the exported identity data as private.
     ///
-    /// # Panics
+    /// # Errors
     ///
-    /// Panics if the file cannot be created or a write fails. A failed write
-    /// may leave an incomplete file.
-    pub fn write_snapshot(&self, path: &Path) {
-        let mut file = File::create(path).unwrap();
+    /// Returns an I/O error if the file cannot be created or a write fails.
+    /// A failed write may leave an incomplete file.
+    pub fn write_snapshot(&self, path: &Path) -> io::Result<()> {
+        let mut file = File::create(path)?;
 
         for user in &self.users {
             writeln!(
@@ -112,9 +116,9 @@ impl Users {
                 user.id.as_u64(),
                 user.issuer,
                 user.subject
-            )
-            .unwrap();
+            )?;
         }
+        Ok(())
     }
 }
 
@@ -134,23 +138,28 @@ mod tests {
         let mut users = Users::new();
         users.get_or_create("google", "123");
         users.get_or_create("google", "456");
-        let path = std::env::temp_dir().join(format!(
-            "aledgers-users-snapshot-{}.tsv",
-            std::process::id()
+        let dir = std::env::temp_dir().join(format!(
+            "aledgers-users-snapshot-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
         ));
+        std::fs::create_dir(&dir).unwrap();
+        let path = dir.join("users.tsv");
 
-        users.write_snapshot(&path);
+        users.write_snapshot(&path).unwrap();
 
         let contents = std::fs::read_to_string(&path).unwrap();
-        std::fs::remove_file(&path).unwrap();
+        std::fs::remove_dir_all(&dir).unwrap();
         assert_eq!(contents, "1\tgoogle\t123\n2\tgoogle\t456\n");
     }
 
     #[test]
-    #[should_panic(expected = "called `Result::unwrap()`")]
-    fn snapshot_panics_when_path_is_a_directory() {
+    fn snapshot_returns_error_when_path_is_a_directory() {
         let users = Users::new();
-        users.write_snapshot(&std::env::temp_dir());
+        assert!(users.write_snapshot(&std::env::temp_dir()).is_err());
     }
 
     #[test]
