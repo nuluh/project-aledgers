@@ -64,14 +64,45 @@ jobs:
           cp "$bundle/metadata.txt" "$out/"
           cd "$out"
           sha256sum rust-toolchain.tar.gz rustup cargo-vendor.tar.gz project-aledgers.bundle metadata.txt > SHA256SUMS
+          # Individual ZIP artifacts must stay below the downstream 100 MiB transfer limit.
+          split -n 4 -d -a 2 rust-toolchain.tar.gz rust-toolchain.part-
+          for part in rust-toolchain.part-*; do
+            test "$(stat -c %s "$part")" -lt 83886080
+          done
+          sha256sum rust-toolchain.part-* > SHA256SUMS.parts
 
-      - name: Upload portable Rust toolchain
+      - name: Upload Rust toolchain part 00
         uses: actions/upload-artifact@v4
         with:
-          name: rust-linux-x86_64-toolchain
-          path: |
-            ${{ runner.temp }}/aledge-export/rust-toolchain.tar.gz
-            ${{ runner.temp }}/aledge-export/rustup
+          name: rust-linux-x86_64-toolchain-part-00
+          path: ${{ runner.temp }}/aledge-export/rust-toolchain.part-00
+          compression-level: 0
+          retention-days: 30
+          if-no-files-found: error
+
+      - name: Upload Rust toolchain part 01
+        uses: actions/upload-artifact@v4
+        with:
+          name: rust-linux-x86_64-toolchain-part-01
+          path: ${{ runner.temp }}/aledge-export/rust-toolchain.part-01
+          compression-level: 0
+          retention-days: 30
+          if-no-files-found: error
+
+      - name: Upload Rust toolchain part 02
+        uses: actions/upload-artifact@v4
+        with:
+          name: rust-linux-x86_64-toolchain-part-02
+          path: ${{ runner.temp }}/aledge-export/rust-toolchain.part-02
+          compression-level: 0
+          retention-days: 30
+          if-no-files-found: error
+
+      - name: Upload Rust toolchain part 03
+        uses: actions/upload-artifact@v4
+        with:
+          name: rust-linux-x86_64-toolchain-part-03
+          path: ${{ runner.temp }}/aledge-export/rust-toolchain.part-03
           compression-level: 0
           retention-days: 30
           if-no-files-found: error
@@ -85,6 +116,8 @@ jobs:
             ${{ runner.temp }}/aledge-export/project-aledgers.bundle
             ${{ runner.temp }}/aledge-export/metadata.txt
             ${{ runner.temp }}/aledge-export/SHA256SUMS
+            ${{ runner.temp }}/aledge-export/SHA256SUMS.parts
+            ${{ runner.temp }}/aledge-export/rustup
           compression-level: 0
           retention-days: 30
           if-no-files-found: error
