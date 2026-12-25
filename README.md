@@ -47,4 +47,38 @@ Both interfaces should enforce the same permissions and financial rules. MCP sho
 
 ## Project status
 
-Early-stage project. Rust is the implementation language. This README describes the intended direction, not implemented functionality. The Rust framework, storage model, API contracts, and deployment details are not yet finalized.
+Early-stage project. A minimal Rust server scaffold exists with a REST health endpoint and MCP health tool. The financial features described above are intended scope, not implemented functionality. Storage, financial API contracts, and deployment details are not yet finalized.
+
+## Development
+
+Install a current stable Rust toolchain, then run:
+
+```sh
+cargo run
+```
+
+The development server listens on `http://127.0.0.1:8080`.
+
+```sh
+curl http://127.0.0.1:8080/health
+# {"status":"ok"}
+```
+
+For MCP, connect a Streamable HTTP client to `http://127.0.0.1:8080/mcp` and call the read-only `health` tool. Both interfaces use the same shared operation.
+
+```sh
+cargo test
+```
+
+The smoke tests exercise the REST response, MCP initialization, tool discovery, and the health tool. The scaffold is for local development only: it has no authentication, persistence, or financial operations. Do not expose it publicly.
+
+### Layout
+
+- `src/main.rs` — executable entry point
+- `src/lib.rs` — application composition and shared health operation
+- `src/rest.rs` — REST adapter (Axum)
+- `src/mcp.rs` — MCP adapter (official Rust SDK)
+- `tests/smoke.rs` — in-process HTTP and MCP smoke tests
+
+Axum and the Rust MCP SDK are backend implementation choices; neither constrains the frontend framework.
+
