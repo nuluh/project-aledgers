@@ -67,13 +67,32 @@ curl http://127.0.0.1:8080/health
 For MCP, connect a Streamable HTTP client to `http://127.0.0.1:8080/mcp` and call the read-only `health` tool. Both interfaces use the same shared operation.
 
 ```sh
-cargo test
+cargo test --workspace
+cargo test -p aledgers-users
 ```
 
 The smoke tests exercise the REST response, MCP initialization, tool discovery, and the health tool. The scaffold is for local development only: it has no authentication, persistence, or financial operations. Do not expose it publicly.
 
+### User identity library
+
+`aledgers-users` is an independently importable, dependency-free Rust crate.
+It maps an authenticated identity's issuer and subject to a stable ID within
+one in-memory registry. It does not validate tokens, persist users, or expose
+REST/MCP user operations yet. Do not use its IDs for persistent financial data.
+
+```rust
+use aledgers_users::Users;
+
+let mut users = Users::new();
+let id = users.get_or_create("https://accounts.google.com", "12345");
+assert_eq!(id, users.get_or_create("https://accounts.google.com", "12345"));
+```
+
+Generate its API documentation with `cargo doc -p aledgers-users --no-deps`.
+
 ### Layout
 
+- `crates/aledgers-users/` — independent user identity registry
 - `src/main.rs` — executable entry point
 - `src/lib.rs` — application composition and shared health operation
 - `src/rest.rs` — REST adapter (Axum)
